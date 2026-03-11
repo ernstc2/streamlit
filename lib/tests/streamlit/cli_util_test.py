@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from parameterized import parameterized
 
@@ -34,22 +34,88 @@ class CliUtilTest(unittest.TestCase):
         env_util.IS_DARWIN = os_type == "Darwin"
         env_util.IS_LINUX_OR_BSD = os_type == "Linux"
 
-        with patch("streamlit.env_util.is_executable_in_path", return_value=True):
-            with patch("webbrowser.open") as webbrowser_open:
-                with patch("subprocess.Popen") as subprocess_popen:
-                    open_browser("http://some-url")
-                    assert webbrowser_expect == webbrowser_open.called
-                    assert popen_expect == subprocess_popen.called
+        with patch("streamlit.config.get_option", return_value=None):
+            with patch(
+                "streamlit.env_util.is_executable_in_path", return_value=True
+            ):
+                with patch("webbrowser.open") as webbrowser_open:
+                    with patch("subprocess.Popen") as subprocess_popen:
+                        open_browser("http://some-url")
+                        assert webbrowser_expect == webbrowser_open.called
+                        assert popen_expect == subprocess_popen.called
 
     def test_open_browser_linux_no_xdg(self):
-        """Test opening the browser on Linux with no xdg installed"""
+        """Test opening the browser on Linux with no xdg installed."""
         from streamlit import env_util
 
         env_util.IS_LINUX_OR_BSD = True
 
-        with patch("streamlit.env_util.is_executable_in_path", return_value=False):
-            with patch("webbrowser.open") as webbrowser_open:
-                with patch("subprocess.Popen") as subprocess_popen:
-                    open_browser("http://some-url")
-                    assert webbrowser_open.called
-                    assert not subprocess_popen.called
+        with patch("streamlit.config.get_option", return_value=None):
+            with patch(
+                "streamlit.env_util.is_executable_in_path", return_value=False
+            ):
+                with patch("webbrowser.open") as webbrowser_open:
+                    with patch("subprocess.Popen") as subprocess_popen:
+                        open_browser("http://some-url")
+                        assert webbrowser_open.called
+                        assert not subprocess_popen.called
+
+    def test_open_browser_preferred_darwin(self):
+        """Test that preferred browser uses 'open -a' on macOS."""
+        from streamlit import env_util
+
+        env_util.IS_WINDOWS = False
+        env_util.IS_DARWIN = True
+        env_util.IS_LINUX_OR_BSD = False
+
+        with patch("streamlit.config.get_option", return_value="Firefox"):
+            with patch("subprocess.Popen") as subprocess_popen:
+                open_browser("http://some-url")
+                subprocess_popen.assert_called_once()
+                cmd_line = subprocess_popen.call_args[0][0]
+                assert cmd_line == ["open", "-a", "Firefox", "http://some-url"]
+
+    def test_open_browser_preferred_linux(self):
+        """Test that preferred browser is used as command on Linux."""
+        from streamlit import env_util
+
+        env_util.IS_WINDOWS = False
+        env_util.IS_DARWIN = False
+        env_util.IS_LINUX_OR_BSD = True
+
+        with patch("streamlit.config.get_option", return_value="firefox"):
+            with patch("subprocess.Popen") as subprocess_popen:
+                open_browser("http://some-url")
+                subprocess_popen.assert_called_once()
+                cmd_line = subprocess_popen.call_args[0][0]
+                assert cmd_line == ["firefox", "http://some-url"]
+
+    def test_open_browser_preferred_windows(self):
+        """Test that preferred browser uses webbrowser.get() on Windows."""
+        from streamlit import env_util
+
+        env_util.IS_WINDOWS = True
+        env_util.IS_DARWIN = False
+        env_util.IS_LINUX_OR_BSD = False
+
+        mock_browser = MagicMock()
+        with patch("streamlit.config.get_option", return_value="firefox"):
+            with patch("webbrowser.get", return_value=mock_browser) as wb_get:
+                open_browser("http://some-url")
+                wb_get.assert_called_once_with("firefox")
+                mock_browser.open.assert_called_once_with("http://some-url")
+
+    def test_open_browser_preferred_none_uses_default(self):
+        """Test that None preferred browser falls back to OS default."""
+        from streamlit import env_util
+
+        env_util.IS_WINDOWS = False
+        env_util.IS_DARWIN = True
+        env_util.IS_LINUX_OR_BSD = False
+
+        with patch("streamlit.config.get_option", return_value=None):
+            with patch("subprocess.Popen") as subprocess_popen:
+                open_browser("http://some-url")
+                subprocess_popen.assert_called_once()
+                cmd_line = subprocess_popen.call_args[0][0]
+                assert cmd_line == ["open", "http://some-url"]

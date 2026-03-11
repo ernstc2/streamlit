@@ -51,14 +51,21 @@ def style_for_cli(message: str, **kwargs: Any) -> str:
         return message
 
 
-def _open_browser_with_webbrowser(url: str) -> None:
+def _open_browser_with_webbrowser(
+    url: str, preferred: str | None = None
+) -> None:
     import webbrowser
 
-    webbrowser.open(url)
+    if preferred:
+        webbrowser.get(preferred).open(url)
+    else:
+        webbrowser.open(url)
 
 
-def _open_browser_with_command(command: str, url: str) -> None:
-    cmd_line = [command, url]
+def _open_browser_with_command(
+    command: str, url: str, extra_args: list[str] | None = None
+) -> None:
+    cmd_line = [command, *(extra_args or []), url]
     with open(os.devnull, "w", encoding="utf-8") as devnull:
         import subprocess  # noqa: S404
 
@@ -77,6 +84,10 @@ def open_browser(url: str) -> None:
         The URL. Must include the protocol.
 
     """
+    from streamlit import config
+
+    preferred: str | None = config.get_option("browser.preferred")
+
     # Treat Windows separately because:
     # 1. /dev/null doesn't exist.
     # 2. subprocess.Popen(['start', url]) doesn't actually pop up the
@@ -90,15 +101,21 @@ def open_browser(url: str) -> None:
     # browser ourselves and send all its output to /dev/null.
 
     if env_util.IS_WINDOWS:
-        _open_browser_with_webbrowser(url)
+        _open_browser_with_webbrowser(url, preferred)
         return
     if env_util.IS_LINUX_OR_BSD:
+        if preferred:
+            _open_browser_with_command(preferred, url)
+            return
         if env_util.is_executable_in_path("xdg-open"):
             _open_browser_with_command("xdg-open", url)
             return
         _open_browser_with_webbrowser(url)
         return
     if env_util.IS_DARWIN:
+        if preferred:
+            _open_browser_with_command("open", url, ["-a", preferred])
+            return
         _open_browser_with_command("open", url)
         return
 

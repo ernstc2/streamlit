@@ -1150,6 +1150,29 @@ def _browser_server_port() -> int:
     return int(get_option("server.port"))
 
 
+_create_option(
+    "browser.preferred",
+    description="""
+        Specify the browser that Streamlit should open the app in. The value
+        is passed to the platform's native open command.
+
+        On macOS, this is passed to `open -a`, so you can use an application
+        name like "Google Chrome", "Firefox", or "Safari".
+
+        On Linux, this should be a browser command available on your PATH,
+        such as "firefox", "google-chrome", or "chromium-browser".
+
+        On Windows, this is passed to Python's webbrowser.get(), so you can
+        use names like "firefox", "chrome", or a full path to the browser
+        executable.
+
+        If not set or empty, Streamlit uses the OS default browser.
+    """,
+    default_val=None,
+    type_=str,
+)
+
+
 _SSL_PRODUCTION_WARNING = [
     (
         "DO NOT USE THIS OPTION IN A PRODUCTION ENVIRONMENT. It has not gone through "
